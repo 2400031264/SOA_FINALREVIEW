@@ -1,0 +1,142 @@
+
+services:
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16
+    container_name: gridpulse-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Eureka Server
+  eureka-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: eureka-server
+    container_name: gridpulse-eureka
+    ports:
+      - "8761:8761"
+    restart: unless-stopped
+
+  # Auth Service
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: auth-service
+    container_name: gridpulse-auth
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/gridpulse_auth
+      DB_USER: gridpulse
+      DB_PASSWORD: gridpulse123
+      EUREKA_URL: http://eureka-server:8761/eureka
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    restart: unless-stopped
+
+  # Meter Service
+  meter-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: meter-service
+    container_name: gridpulse-meter
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/gridpulse_meter
+      DB_USER: gridpulse
+      DB_PASSWORD: gridpulse123
+      EUREKA_URL: http://eureka-server:8761/eureka
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    restart: unless-stopped
+
+  # Usage Service
+  usage-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: usage-service
+    container_name: gridpulse-usage
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/gridpulse_usage
+      DB_USER: gridpulse
+      DB_PASSWORD: gridpulse123
+      EUREKA_URL: http://eureka-server:8761/eureka
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    restart: unless-stopped
+
+  # Alert Service
+  alert-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: alert-service
+    container_name: gridpulse-alert
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/gridpulse_alert
+      DB_USER: gridpulse
+      DB_PASSWORD: gridpulse123
+      EUREKA_URL: http://eureka-server:8761/eureka
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: api-gateway
+    container_name: gridpulse-gateway
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+      JWT_SECRET: gridpulse-demo-secret-key-change-me-in-production-0123456789
+    ports:
+      - "8080:8080"
+    depends_on:
+      - eureka-server
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
